@@ -291,10 +291,10 @@ plugin, and creates `dist/FakeCheats-1.0.11.zip`. Initial dependency
 restore requires network access. Source and configuration comments are English.
 
 GitHub Actions uses the same script for pushes to `main` and pull requests
-targeting `main`. The run uploads the versioned installation ZIP as an artifact.
-To publish a release, push a numeric tag matching the version in
-`src/FakeCheats.csproj`, such as `1.0.11` for this version. The tag build runs
-the checks again and attaches the installation ZIP to the GitHub Release.
+targeting `main`. Every push to `main` uploads the versioned installation ZIP as
+an artifact and creates a GitHub Release when that version has not been released
+yet. Increase the version in `src/FakeCheats.csproj` before the next release.
+Numeric version tags remain supported and must match the project version.
 
 There is no running CS2 server in the build environment. Compilation and local
 checks do not verify live rendering, movement, collision, or network behavior.

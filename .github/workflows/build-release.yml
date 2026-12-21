@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       package: ${{ steps.version.outputs.package }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,6 +35,7 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $version) {
               throw "Tag '$env:GITHUB_REF_NAME' must match project version '$version'."
           }
+          "version=$version" >> $env:GITHUB_OUTPUT
           "package=FakeCheats-$version.zip" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET
@@ -54,7 +56,7 @@ jobs:
           compression-level: 0
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -71,8 +73,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ needs.build.outputs.version }}
           PACKAGE_NAME: ${{ needs.build.outputs.package }}
         run: |
-          gh release create "$RELEASE_TAG" "release/$PACKAGE_NAME" \
-            --verify-tag --title "$RELEASE_TAG" --generate-notes
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists. Nothing to publish."
+            exit 0
+          fi
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            gh release create "$RELEASE_TAG" "release/$PACKAGE_NAME" \
+              --verify-tag --title "$RELEASE_TAG" --generate-notes
+          else
+            gh release create "$RELEASE_TAG" "release/$PACKAGE_NAME" \
+              --target "$GITHUB_SHA" --title "$RELEASE_TAG" --generate-notes
+          fi
+
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG was not created." >&2
+            exit 1
+          fi
