@@ -1,9 +1,8 @@
 # FakeCheats
 
 A [CounterStrikeSharp](https://github.com/roflmuffin/counterstrikesharp) plugin for CS2 community servers. The server defaults to
-`sv_cheats=0`. Players with `@css/root` always receive client-side `sv_cheats=1`
-for supported local commands. For other players, the fake cheats switch controls
-the client-side value.
+`sv_cheats=0`. The fake cheats switch controls the client-side `sv_cheats` value
+for all players. Root noclip remains available independently of this switch.
 
 Requires **[CounterStrikeSharp](https://github.com/roflmuffin/counterstrikesharp) 1.0.379+ with a compatible API
 and .NET 10 runtime**. The same managed DLL supports Windows and Linux servers.
@@ -64,9 +63,10 @@ global setting. Regular players cannot change it.
 
 Changing the setting immediately synchronizes connected players. Connection,
 spawn, round-start, and periodic synchronization use the latest fake cheats
-setting and player permissions. A command received before the world is ready is
-applied when world initialization completes. Plugin reload resets the switch to
-its default. The next execution of `server.cfg` applies your configured value.
+setting for every player. Root noclip remains available when the switch is off.
+A command received before the world is ready is applied when world initialization
+completes. Plugin reload resets the switch to its default. The next execution of
+`server.cfg` applies your configured value.
 
 ## Enable or disable real server cheats
 
@@ -92,7 +92,7 @@ according to the fake cheats switch.
 
 ## Player commands
 
-With `@css/root` or fake cheats enabled, enter supported commands in the **client console**:
+With fake cheats enabled, enter supported commands in the **client console**:
 
 ```text
 mat_fullbright 1
@@ -132,6 +132,9 @@ the plugin's movement toggle for root players. The plugin restores the flag
 before it removes the command hooks on unload.
 
 `css_fc_noclip` and `css_fc_exec noclip` remain available as alternate entrances.
+`css_fc_noclip` works for root even when fake cheats are disabled.
+Client-side checks may block native `noclip` when fake cheats are disabled.
+Use `css_fc_noclip` or bind it as shown below.
 The plugin sets both player movement fields and sends a network state update,
 without enabling real server cheats. It restores its changes on death, respawn,
 root permission removal, map change, or plugin unload.
@@ -269,7 +272,7 @@ restrict client-local commands to the six listed above.
 
 Explicitly forwarding `mat_fullbright`, `r_csgo_postprocess_enable`, or
 `incrementvar` to the server is denied for regular players to prevent changes
-to server-wide variables. Disabling fake cheats sends `sv_cheats=0` to regular
+to server-wide variables. Disabling fake cheats sends `sv_cheats=0` to all
 players. Restoration of local visual and camera state depends on CS2. Engine
 and third-party command checks still apply to root.
 

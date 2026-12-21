@@ -210,12 +210,12 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
     private static bool IsRoot(CCSPlayerController player) =>
         AdminManager.PlayerHasPermissions(player, "@css/root");
 
-    private string ClientCheatsValue(bool isRoot) => isRoot || FakeCheatsOn ? "1" : "0";
+    private string ClientCheatsValue => FakeCheatsOn ? "1" : "0";
 
     private void Replicate(CCSPlayerController? player)
     {
         if (_world.IsReady && IsReady(player))
-            player.ReplicateConVar("sv_cheats", ClientCheatsValue(IsRoot(player)));
+            player.ReplicateConVar("sv_cheats", ClientCheatsValue);
     }
 
     private IReadOnlyList<CCSPlayerController> GetReadyPlayers()
@@ -283,7 +283,7 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
     {
         var isRoot = player != null && IsRoot(player);
         var role = Message(player == null ? "role_server" : isRoot ? "role_root" : "role_whitelist");
-        var value = player == null ? Message("client_values", ClientCheatsValue(false)) : ClientCheatsValue(isRoot);
+        var value = player == null ? Message("client_values", ClientCheatsValue) : ClientCheatsValue;
         var spoof = _world.IsReady ? Message("status_sent", value) : Message("status_pending");
         command.ReplyToCommand(Message("status_summary", _fakeCheatsEnabled, RealCheatsValue, spoof, role));
     }
@@ -298,12 +298,12 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
         if (player == null)
         {
             ReplicateAll();
-            command.ReplyToCommand(Message("sync_all_done", Message("client_values", ClientCheatsValue(false))));
+            command.ReplyToCommand(Message("sync_all_done", Message("client_values", ClientCheatsValue)));
             return;
         }
 
         Replicate(player);
-        command.ReplyToCommand(Message("sync_player_done", ClientCheatsValue(IsRoot(player))));
+        command.ReplyToCommand(Message("sync_player_done", ClientCheatsValue));
     }
 
     private void OnSetEnabled(CCSPlayerController? player, CommandInfo command)

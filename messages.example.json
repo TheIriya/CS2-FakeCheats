@@ -22,7 +22,7 @@
     "en": "[FakeCheats] The map is not ready. Synchronization will start automatically after world initialization.",
     "zhcn": "[FakeCheats] 地图尚未就绪，将在游戏世界初始化后自动同步。"
   },
-  "client_values": { "en": "@css/root=1, other players={0}", "zhcn": "@css/root=1，普通玩家={0}" },
+  "client_values": { "en": "all connected players={0}", "zhcn": "所有在线玩家={0}" },
   "sync_player_done": {
     "en": "[FakeCheats] Client sv_cheats={0} has been sent again.",
     "zhcn": "[FakeCheats] 已重新发送客户端 sv_cheats={0}。"
