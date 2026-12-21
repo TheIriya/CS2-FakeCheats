@@ -52,7 +52,7 @@ Check(extended.IsAllowed(false, ["CSS_RTV"]), "Explicit plugin command opt-in is
 foreach (var name in new[]
 {
     "css_rtv", "CSS_NOMINATE", "css_noclip", "css_fc_noclip", "css_fc_exec",
-    "fakecheats_enabled", "css_fc_enabled", "rtv", "menu", "sm_shop",
+    "fakecheats_enabled", "css_fc_enabled", "css_fc_realcheats", "rtv", "menu", "sm_shop",
     "myplugin_give", "ent_custommenu", "sv_customvote", "unknown_future_command",
     "shop.open", "plugin:menu", "自定义菜单"
 })
@@ -65,6 +65,9 @@ var noclipOptIn = new CommandPolicy(["noclip"]);
 Check(!noclipOptIn.IsAllowed(false, ["noclip"]), "Native noclip cannot be granted to non-root through configuration");
 Check(!noclipOptIn.IsAllowed(false, ["NOCLIP"]), "Native noclip root requirement is case-insensitive");
 Check(noclipOptIn.IsAllowed(true, ["noclip"]), "Root retains native noclip access");
+var realCheatsOptIn = new CommandPolicy(["sv_cheats"]);
+Check(!realCheatsOptIn.IsAllowed(false, ["SV_CHEATS", "1"]), "Direct sv_cheats cannot be opened to non-root through configuration");
+Check(realCheatsOptIn.IsAllowed(true, ["sv_cheats", "1"]), "Root bypasses the plugin gate for sv_cheats");
 foreach (var name in new[] { "*", "css_*", "css_rtv;noclip", "noclip\n", "say hi", "" })
 {
     var rejected = false;

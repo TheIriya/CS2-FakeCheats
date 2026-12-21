@@ -22,9 +22,14 @@
     "en": "[FakeCheats] The map is not ready. Synchronization will start automatically after world initialization.",
     "zhcn": "[FakeCheats] 地图尚未就绪，将在游戏世界初始化后自动同步。"
   },
-  "sync_done": {
-    "en": "[FakeCheats] Client sv_cheats={0} has been sent again. Real server sv_cheats remains 0.",
-    "zhcn": "[FakeCheats] 已重新发送客户端 sv_cheats={0}；真实服务端保持 0。"
+  "client_values": { "en": "@css/root=1, other players={0}", "zhcn": "@css/root=1，普通玩家={0}" },
+  "sync_player_done": {
+    "en": "[FakeCheats] Client sv_cheats={0} has been sent again.",
+    "zhcn": "[FakeCheats] 已重新发送客户端 sv_cheats={0}。"
+  },
+  "sync_all_done": {
+    "en": "[FakeCheats] Client sv_cheats has been sent again ({0}).",
+    "zhcn": "[FakeCheats] 已重新发送客户端 sv_cheats（{0}）。"
   },
   "switch_denied": {
     "en": "[FakeCheats] Only @css/root or the server console can change the global switch.",
@@ -38,9 +43,13 @@
     "en": "[FakeCheats] Usage: {0} 0 or {0} 1.",
     "zhcn": "[FakeCheats] 用法：{0} 0 或 {0} 1。"
   },
-  "switch_changed": {
-    "en": "[FakeCheats] Global visual fake cheats are {0}. Real server sv_cheats remains 0.",
-    "zhcn": "[FakeCheats] 全服视觉假作弊已{0}，真实服务端 sv_cheats 保持 0。"
+  "visual_switch_changed": {
+    "en": "[FakeCheats] Visual fake cheats for regular players are {0}.",
+    "zhcn": "[FakeCheats] 普通玩家的视觉假作弊已{0}。"
+  },
+  "real_cheats_status": {
+    "en": "[FakeCheats] Real server sv_cheats={0}.",
+    "zhcn": "[FakeCheats] 真实服务端 sv_cheats={0}。"
   },
   "state_enabled": { "en": "enabled", "zhcn": "开启" },
   "state_disabled": { "en": "disabled", "zhcn": "关闭" },
@@ -79,13 +88,18 @@
   "description_exec": { "en": "ROOT: dispatch one server command in your player context", "zhcn": "ROOT：以自己的玩家上下文执行一个服务端命令" },
   "description_noclip": { "en": "ROOT: toggle noclip without enabling real sv_cheats", "zhcn": "ROOT：不启用真实 sv_cheats，直接切换穿墙" },
   "description_enabled": { "en": "ROOT: query/set fakecheats_enabled (0/1)", "zhcn": "ROOT：查询或设置 fakecheats_enabled（0/1）" },
+  "description_real_cheats": { "en": "ROOT/server: query or set real server sv_cheats (0/1)", "zhcn": "ROOT 或服务端：查询或设置真实服务端 sv_cheats（0/1）" },
   "log_loaded": {
     "en": "FakeCheats {0} loaded: real sv_cheats=0; waiting for a world update before accessing players.",
     "zhcn": "FakeCheats {0} 已加载：真实 sv_cheats=0；等待游戏世界更新后再读取玩家。"
   },
-  "log_switch_changed": {
-    "en": "fakecheats_enabled={0}; real sv_cheats remains 0.",
-    "zhcn": "fakecheats_enabled={0}；真实 sv_cheats 保持 0。"
+  "log_visual_switch_changed": {
+    "en": "Visual fake cheats for regular players: fakecheats_enabled={0}.",
+    "zhcn": "普通玩家的视觉假作弊 fakecheats_enabled={0}。"
+  },
+  "log_real_switch_changed": {
+    "en": "Real server sv_cheats={0}.",
+    "zhcn": "真实服务端 sv_cheats={0}。"
   },
   "log_real_cheats_reset": {
     "en": "Real sv_cheats was enabled externally; resetting it to 0.",

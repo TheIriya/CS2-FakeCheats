@@ -1,8 +1,9 @@
 # FakeCheats
 
-A [CounterStrikeSharp](https://github.com/roflmuffin/counterstrikesharp) plugin for CS2 community servers. The real server keeps
-`sv_cheats=0`. When fake cheats are enabled, players receive a client-side
-`sv_cheats=1` value to allow supported local visual commands.
+A [CounterStrikeSharp](https://github.com/roflmuffin/counterstrikesharp) plugin for CS2 community servers. The server defaults to
+`sv_cheats=0`. Players with `@css/root` always receive client-side `sv_cheats=1`
+for supported local commands. For other players, the fake cheats switch controls
+the client-side value.
 
 Requires **[CounterStrikeSharp](https://github.com/roflmuffin/counterstrikesharp) 1.0.379+ with a compatible API
 and .NET 10 runtime**. The same managed DLL supports Windows and Linux servers.
@@ -49,7 +50,6 @@ If you want a persistent setting, add your preferred line to your existing
 `game/csgo/cfg/server.cfg` yourself:
 
 ```cfg
-sv_cheats 0
 fakecheats_enabled 1
 ```
 
@@ -62,25 +62,37 @@ Players with `@css/root` can also use `css_fc_enabled 0` or `css_fc_enabled 1`
 from their game console without an RCON password. Both names control the same
 global setting. Regular players cannot change it.
 
-Changing the setting immediately sends the current value to connected players.
-Connection, spawn, round-start, and periodic synchronization all use the latest
-setting. A command received before the world is ready is applied when world
-initialization completes. Real server `sv_cheats` remains `0` in either state.
+Changing the setting immediately synchronizes connected players. Connection,
+spawn, round-start, and periodic synchronization use the latest fake cheats
+setting and player permissions. A command received before the world is ready is
+applied when world initialization completes. Plugin reload resets the switch to
+its default. The next execution of `server.cfg` applies your configured value.
 
-The visual switch is independent of the official server command whitelist and root
-noclip. Plugin reload resets the switch to its default; reapply your preferred
-value after a reload if needed. The next normal execution of `server.cfg` uses
-the value you placed there.
+## Enable or disable real server cheats
 
-Use `fakecheats_enabled 1` to enable fake cheats; setting real `sv_cheats 1`
-is unnecessary. If an external command or configuration enables real cheats,
-the plugin restores `0` on the next world update, after the engine's ConVar
-change callback has returned. It then resends the current visual switch to
-players. It never writes a ConVar or sends player updates inside that callback.
+Use the server console, RCON, or the game console with `@css/root`:
+
+```text
+css_fc_realcheats 1
+css_fc_realcheats 0
+```
+
+`1` enables the engine's `sv_cheats` and `0` disables it. Run
+`css_fc_realcheats` without arguments to query the real value. The setting
+persists across map changes and resets to `0` on plugin load and unload.
+Use this command to change it. The plugin corrects direct changes to the ConVar
+on the next world update, after the engine's change callback returns.
+
+Root can use engine-gated server commands such as `god` and `give` when real
+cheats are enabled, subject to each command's engine checks. Real `sv_cheats`
+affects the entire server, including server commands allowed by your whitelist
+and engine behavior affecting other players. The plugin still applies its
+server-command whitelist to regular players and sends their client-side value
+according to the fake cheats switch.
 
 ## Player commands
 
-With fake cheats enabled, enter supported commands in the **client console**:
+With `@css/root` or fake cheats enabled, enter supported commands in the **client console**:
 
 ```text
 mat_fullbright 1
@@ -100,6 +112,7 @@ development restrictions. `invprev` normally does not require cheats.
 | `css_fc_status` | Everyone / server | Show the switch, real server value, synchronization state, and access level |
 | `css_fc_sync` | Everyone / server | Resend the current value to yourself, or to everyone when run by the server |
 | `css_fc_enabled [0/1]` | Root / server | Query or change the global visual switch |
+| `css_fc_realcheats [0/1]` | Root / server | Query or change the real server `sv_cheats` |
 | `css_fc_noclip` | In-game root | Toggle your own noclip while alive |
 | `css_fc_exec <command and arguments>` | In-game root | Dispatch one server command in your own player context |
 
@@ -112,12 +125,11 @@ Enter **`noclip`** directly in your client console, or retain your existing
 and have `@css/root`. Regular players are denied, even if `noclip` is accidentally
 added to `AdditionalAllowedServerCommands`.
 
-Version 1.0.5 removes only the native server command's `FCVAR_CHEAT` flag after
-installing the permission gate, so requests can reach the plugin while real
-`sv_cheats` stays `0`. Root requests use the plugin's movement toggle. The native
-name and existing bindings are supported; the engine's original callback is
-not used for player requests. The flag is restored before hooks are removed on
-unload. Other commands' flags are not modified.
+Since version 1.0.5, the plugin removes the native `noclip` command's
+`FCVAR_CHEAT` flag after installing the permission gate. This lets requests reach
+the plugin when real `sv_cheats=0`. The native name and existing bindings call
+the plugin's movement toggle for root players. The plugin restores the flag
+before it removes the command hooks on unload.
 
 `css_fc_noclip` and `css_fc_exec noclip` remain available as alternate entrances.
 The plugin sets both player movement fields and sends a network state update,
@@ -133,9 +145,8 @@ bind "v" "css_fc_noclip"
 Native access uses `VEngineCvar007` and the ICvar layout from the s2sdk revision
 pinned by [CounterStrikeSharp](https://github.com/roflmuffin/counterstrikesharp) 1.0.379. Future engine ABI changes may require an
 update. Startup logs report whether native access was enabled; if lookup fails,
-the alternate plugin commands remain available. Engine-side behavior is not
-verified by the local native-memory tests. With fake cheats disabled, client-side
-checks may still stop the native name before sending it to the server.
+the alternate plugin commands remain available. Live engine behavior requires a
+CS2 server to verify.
 
 Other `css_fc_exec` requests still depend on the engine
 and the target command's own checks. This dispatcher accepts one command, with
@@ -218,11 +229,9 @@ custom messages are never overwritten during loading or installation.
 ## Official server command whitelist
 
 Only known official CS2 command and ConVar names are subject to the whitelist.
-Regular players cannot dispatch restricted official names such as `noclip`,
-`god`, `give`, `ent_fire`, and `ent_create`. Root bypasses this plugin's gate.
-Server console and RCON retain their administrative command access. The plugin
-restores real `sv_cheats=0` on the next world update if another configuration
-tries to enable it. Real cheats may briefly be active until that update.
+By default, regular players cannot dispatch restricted official names such as
+`noclip`, `god`, `give`, `ent_fire`, and `ent_create`. Root bypasses this plugin's
+gate. Server console and RCON retain their administrative command access.
 
 Common chat, buying, dropping, team, voting, spectator, and radio commands are
 allowed. Movement and shooting use player input data and are unaffected. See
@@ -246,9 +255,10 @@ can allow extra official names by exact name, for example:
 "AdditionalAllowedServerCommands": ["mp_restartgame"]
 ```
 
-Wildcards such as `*` or `css_*` are rejected. Native `noclip` remains root-only
-even if listed here. Denial messages are limited to once every
-two seconds per player. `ReplicateIntervalSeconds` must be between 1 and 60.
+Wildcards such as `*` or `css_*` are rejected. Native `noclip` and direct
+`sv_cheats` dispatch require root even if listed here. Denial messages are limited
+to once every two seconds per player. `ReplicateIntervalSeconds` must be between
+1 and 60.
 
 ## Client-side limitations
 
@@ -259,14 +269,14 @@ restrict client-local commands to the six listed above.
 
 Explicitly forwarding `mat_fullbright`, `r_csgo_postprocess_enable`, or
 `incrementvar` to the server is denied for regular players to prevent changes
-to server-wide variables. Normal local execution is unaffected. Disabling fake
-cheats sends `sv_cheats=0`; restoration of local visual and camera state depends
-on CS2. Root access bypasses this plugin's official command whitelist, not every
-engine or third-party restriction.
+to server-wide variables. Disabling fake cheats sends `sv_cheats=0` to regular
+players. Restoration of local visual and camera state depends on CS2. Engine
+and third-party command checks still apply to root.
 
 The plugin waits for world initialization before reading players and invalidates
-queued initialization tasks on map changes or unload. Unload sends `sv_cheats=0`
-to connected players and restores noclip changes owned by this plugin.
+queued initialization tasks on map changes or unload. Unload sets the server
+`sv_cheats` to `0`, sends `0` to connected players, and restores noclip changes
+owned by this plugin.
 
 ## Build and validation
 
@@ -277,10 +287,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 The script runs command policy, lifecycle, and localization checks, compiles the
-plugin, and creates `dist/FakeCheats-1.0.10.zip`. Initial dependency
+plugin, and creates `dist/FakeCheats-1.0.11.zip`. Initial dependency
 restore requires network access. Source and configuration comments are English.
+
+GitHub Actions uses the same script for pushes to `main` and pull requests
+targeting `main`. The run uploads the versioned installation ZIP as an artifact.
+To publish a release, push a numeric tag matching the version in
+`src/FakeCheats.csproj`, such as `1.0.11` for this version. The tag build runs
+the checks again and attaches the installation ZIP to the GitHub Release.
 
 There is no running CS2 server in the build environment. Compilation and local
 checks do not verify live rendering, movement, collision, or network behavior.
-After deployment, verify startup, both switch states, root/non-root access,
+After deployment, verify startup, both switches, root/non-root access,
 noclip cleanup, language selection, reconnects, map changes, and hot reload.

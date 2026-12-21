@@ -6,6 +6,7 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Timers;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 
 namespace FakeCheats;
@@ -14,7 +15,7 @@ namespace FakeCheats;
 public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfig>
 {
     public override string ModuleName => "FakeCheats";
-    public override string ModuleVersion => "1.0.10";
+    public override string ModuleVersion => "1.0.11";
     public override string ModuleAuthor => "TheIriya";
     public override string ModuleDescription => "Client sv_cheats spoof with an official CS2 command whitelist.";
 
@@ -24,6 +25,8 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
     // preserves the same server.cfg, console and RCON syntax without it.
     private int _fakeCheatsEnabled = 1;
     private bool FakeCheatsOn => _fakeCheatsEnabled == 1;
+    private bool _realCheatsEnabled;
+    private int RealCheatsValue => _svCheats?.Value == true ? 1 : 0;
     private CommandPolicy _policy = new([]);
     private MessageCatalog _messages = MessageCatalog.CreateDefault();
     private ConVar<bool>? _svCheats;
@@ -60,7 +63,7 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
             _world.Suspend();
             _conVarSync.Start();
             StopReplicationTimer();
-            KeepServerCheatsOff();
+            ReconcileRealCheats();
             _lastDenial.Clear();
             ScheduleWorldInitialization();
         });
@@ -105,6 +108,7 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
         AddCommand("css_fc_noclip", Message("description_noclip"), OnRootNoclip);
         AddCommand("css_fc_enabled", Message("description_enabled"), OnSetEnabled);
         AddCommand("fakecheats_enabled", Message("description_enabled"), OnSetEnabled);
+        AddCommand("css_fc_realcheats", Message("description_real_cheats"), OnSetRealCheats);
 
         // Install the permission gate before removing noclip's engine cheat
         // flag. If the ABI is unavailable, retain the plugin command fallback.
@@ -122,7 +126,7 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
 
         _world.Load();
         _conVarSync.Start();
-        KeepServerCheatsOff();
+        ReconcileRealCheats();
         // Queueing this managed callback does not read CS2's global variables.
         // Also handles a manual load/hot reload on an already running map.
         ScheduleWorldInitialization();
@@ -151,8 +155,7 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
     {
         Server.NextWorldUpdate(_world.OnNextWorldUpdate(() =>
         {
-            KeepServerCheatsOff();
-            ReplicateAll();
+            ReconcileAndReplicate();
             if (_world.IsReady) StartReplicationTimer();
         }));
     }
@@ -164,8 +167,7 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
         _replicateTimer = AddTimer(Config.ReplicateIntervalSeconds, () =>
         {
             if (!_world.IsReady) return;
-            KeepServerCheatsOff();
-            ReplicateAll();
+            ReconcileAndReplicate();
         }, TimerFlags.REPEAT);
     }
 
@@ -180,21 +182,26 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
         if (!conVar.Name.Equals("sv_cheats", StringComparison.OrdinalIgnoreCase)) return;
         // Writing from this native callback can re-enter the engine's change
         // dispatch. Wait until it has returned before correcting and syncing.
-        _conVarSync.Request(action => Server.NextWorldUpdate(action), () =>
-        {
-            KeepServerCheatsOff();
-            if (_world.IsReady) ReplicateAll();
-        });
+        _conVarSync.Request(action => Server.NextWorldUpdate(action), ReconcileAndReplicate);
     }
 
-    private void KeepServerCheatsOff()
+    private void ReconcileAndReplicate()
     {
-        if (_svCheats == null || !_svCheats.Value) return;
-        Logger.LogWarning("{Message}", Message("log_real_cheats_reset"));
-        _svCheats.Value = false;
+        ReconcileRealCheats();
+        ReplicateAll();
     }
 
-    private static bool IsReady(CCSPlayerController? player) => player is
+    private void ReconcileRealCheats() => SetRealCheatsValue(_realCheatsEnabled, warnOnExternalEnable: true);
+
+    private void SetRealCheatsValue(bool enabled, bool warnOnExternalEnable = false)
+    {
+        if (_svCheats == null || _svCheats.Value == enabled) return;
+        if (!enabled && warnOnExternalEnable)
+            Logger.LogWarning("{Message}", Message("log_real_cheats_reset"));
+        _svCheats.Value = enabled;
+    }
+
+    private static bool IsReady([NotNullWhen(true)] CCSPlayerController? player) => player is
     {
         IsValid: true, IsBot: false, IsHLTV: false,
         Connected: PlayerConnectedState.Connected
@@ -203,10 +210,12 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
     private static bool IsRoot(CCSPlayerController player) =>
         AdminManager.PlayerHasPermissions(player, "@css/root");
 
+    private string ClientCheatsValue(bool isRoot) => isRoot || FakeCheatsOn ? "1" : "0";
+
     private void Replicate(CCSPlayerController? player)
     {
         if (_world.IsReady && IsReady(player))
-            player!.ReplicateConVar("sv_cheats", FakeCheatsOn ? "1" : "0");
+            player.ReplicateConVar("sv_cheats", ClientCheatsValue(IsRoot(player)));
     }
 
     private IReadOnlyList<CCSPlayerController> GetReadyPlayers()
@@ -272,9 +281,11 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
 
     private void OnStatus(CCSPlayerController? player, CommandInfo command)
     {
-        var role = Message(player == null ? "role_server" : IsRoot(player) ? "role_root" : "role_whitelist");
-        var spoof = _world.IsReady ? Message("status_sent", FakeCheatsOn ? 1 : 0) : Message("status_pending");
-        command.ReplyToCommand(Message("status_summary", _fakeCheatsEnabled, _svCheats?.Value == true ? 1 : 0, spoof, role));
+        var isRoot = player != null && IsRoot(player);
+        var role = Message(player == null ? "role_server" : isRoot ? "role_root" : "role_whitelist");
+        var value = player == null ? Message("client_values", ClientCheatsValue(false)) : ClientCheatsValue(isRoot);
+        var spoof = _world.IsReady ? Message("status_sent", value) : Message("status_pending");
+        command.ReplyToCommand(Message("status_summary", _fakeCheatsEnabled, RealCheatsValue, spoof, role));
     }
 
     private void OnSync(CCSPlayerController? player, CommandInfo command)
@@ -284,9 +295,15 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
             command.ReplyToCommand(Message("world_pending"));
             return;
         }
-        if (player == null) ReplicateAll();
-        else Replicate(player);
-        command.ReplyToCommand(Message("sync_done", FakeCheatsOn ? 1 : 0));
+        if (player == null)
+        {
+            ReplicateAll();
+            command.ReplyToCommand(Message("sync_all_done", Message("client_values", ClientCheatsValue(false))));
+            return;
+        }
+
+        Replicate(player);
+        command.ReplyToCommand(Message("sync_player_done", ClientCheatsValue(IsRoot(player))));
     }
 
     private void OnSetEnabled(CCSPlayerController? player, CommandInfo command)
@@ -312,8 +329,35 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
         // Configuration commands may run before player enumeration is safe.
         // World initialization and every later sync read the latest value.
         if (_world.IsReady) ReplicateAll();
-        Logger.LogInformation("{Message}", Message("log_switch_changed", _fakeCheatsEnabled));
-        command.ReplyToCommand(Message("switch_changed", Message(FakeCheatsOn ? "state_enabled" : "state_disabled")));
+        Logger.LogInformation("{Message}", Message("log_visual_switch_changed", _fakeCheatsEnabled));
+        command.ReplyToCommand(Message("visual_switch_changed", Message(FakeCheatsOn ? "state_enabled" : "state_disabled")));
+    }
+
+    private void OnSetRealCheats(CCSPlayerController? player, CommandInfo command)
+    {
+        if (player != null && (!IsReady(player) || !IsRoot(player)))
+        {
+            command.ReplyToCommand(Message("switch_denied"));
+            return;
+        }
+
+        if (command.ArgCount != 1)
+        {
+            if (command.ArgCount != 2 || command.GetArg(1) is not ("0" or "1"))
+            {
+                command.ReplyToCommand(Message("switch_usage", command.GetArg(0)));
+                return;
+            }
+
+            var enabled = command.GetArg(1) == "1";
+            SetRealCheatsValue(enabled);
+            _realCheatsEnabled = enabled;
+            // The engine also replicates the real value. Reapply per-player values.
+            ReplicateAll();
+            Logger.LogInformation("{Message}", Message("log_real_switch_changed", RealCheatsValue));
+        }
+
+        command.ReplyToCommand(Message("real_cheats_status", RealCheatsValue));
     }
 
     private void OnRootNoclip(CCSPlayerController? player, CommandInfo command)
@@ -437,7 +481,8 @@ public sealed class FakeCheatsPlugin : BasePlugin, IPluginConfig<FakeCheatsConfi
         _nativeNoclip.Dispose();
         _world.Unload();
         StopReplicationTimer();
-        KeepServerCheatsOff();
+        _realCheatsEnabled = false;
+        SetRealCheatsValue(false);
         foreach (var player in players)
         {
             if (IsReady(player))

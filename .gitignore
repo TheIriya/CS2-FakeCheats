@@ -1,4 +1,17 @@
 **/bin/
 **/obj/
-dist/
+/dist/
 *.zip
+
+# Local server files and live configs
+/addons/
+/game/
+/cfg/
+/server.cfg
+/FakeCheats.json
+/messages.json
+
+# Local IDE state
+.vs/
+*.user
+*.suo

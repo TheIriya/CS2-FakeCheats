@@ -51,7 +51,10 @@ public sealed class CommandPolicy
         // installed. Never let configuration opt regular players into it.
         if (args[0].Equals("noclip", StringComparison.OrdinalIgnoreCase)) return false;
 
-        // These variables must never be set globally through a server command.
+        // The global cheat setting is restricted even when explicitly listed.
+        if (args[0].Equals("sv_cheats", StringComparison.OrdinalIgnoreCase)) return false;
+
+        // Regular players cannot set these globally through a server command.
         // The original local commands are enabled by sv_cheats spoofing instead.
         if (args[0].Equals("mat_fullbright", StringComparison.OrdinalIgnoreCase)
             || args[0].Equals("r_csgo_postprocess_enable", StringComparison.OrdinalIgnoreCase)
